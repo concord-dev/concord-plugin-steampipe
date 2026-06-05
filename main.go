@@ -7,16 +7,22 @@ import (
 )
 
 func main() {
-	cfg := Config{
-		Binary:    envOr("CONCORD_STEAMPIPE_BIN", "steampipe"),
+	plugin.Serve(newCollector(Config{
+		Binary:    resolveBinary(),
 		Workspace: os.Getenv("CONCORD_STEAMPIPE_WORKSPACE"),
-	}
-	plugin.Serve(newCollector(cfg))
+	}))
 }
 
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
+// resolveBinary picks the steampipe binary path with the order:
+//  1. CONCORD_STEAMPIPE_BIN env override.
+//  2. Bundled binary (only present in builds tagged `bundled`).
+//  3. "steampipe" — resolved via PATH at exec time.
+func resolveBinary() string {
+	if v := os.Getenv("CONCORD_STEAMPIPE_BIN"); v != "" {
 		return v
 	}
-	return fallback
+	if v := bundledBinaryPath(); v != "" {
+		return v
+	}
+	return "steampipe"
 }

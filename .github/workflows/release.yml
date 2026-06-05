@@ -33,14 +33,27 @@ jobs:
           cache: true
           cache-dependency-path: plugin/go.sum
 
-      - name: Build linux/amd64
+      - name: Download bundled steampipe binary
+        working-directory: plugin
+        env:
+          STEAMPIPE_VERSION: "0.24.0"
+        run: |
+          set -euo pipefail
+          mkdir -p bundled
+          url="https://github.com/turbot/steampipe/releases/download/v${STEAMPIPE_VERSION}/steampipe_linux_amd64.tar.gz"
+          curl -fsSL "$url" -o /tmp/steampipe.tar.gz
+          tar -xzf /tmp/steampipe.tar.gz -C /tmp
+          install -m 0755 /tmp/steampipe bundled/steampipe-linux-amd64
+          ls -lh bundled/
+
+      - name: Build linux/amd64 (bundled)
         working-directory: plugin
         env:
           GOOS: linux
           GOARCH: amd64
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags="-s -w" -o dist/concord-plugin-steampipe .
+          go build -trimpath -ldflags="-s -w" -tags bundled -o dist/concord-plugin-steampipe .
 
       - uses: oras-project/setup-oras@v1
         with:

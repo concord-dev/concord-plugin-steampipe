@@ -19,16 +19,21 @@ const (
 )
 
 func (c *collector) Capabilities() plugin.Capabilities {
+	embeds := []string{}
+	if v := bundledBinaryVersion(); v != "" {
+		embeds = append(embeds, "steampipe@"+v)
+	}
 	return plugin.Capabilities{
 		Source:         "steampipe",
-		Version:        "v0.1.0",
+		Version:        "v0.2.0",
 		SupportedTypes: []string{"steampipe_query"},
 		OptionalEnv:    []string{"CONCORD_STEAMPIPE_BIN", "CONCORD_STEAMPIPE_WORKSPACE"},
 		Permissions: plugin.Permissions{
 			Filesystem: "read-only",
 			Subprocess: true,
 		},
-		DocsURL: "https://github.com/concord-dev/concord-plugin-steampipe",
+		DocsURL:        "https://github.com/concord-dev/concord-plugin-steampipe",
+		EmbedsBinaries: embeds,
 	}
 }
 
