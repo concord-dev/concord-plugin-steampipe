@@ -1,6 +1,6 @@
 //go:build bundled
 
-package main
+package steampipe
 
 import (
 	"crypto/sha256"

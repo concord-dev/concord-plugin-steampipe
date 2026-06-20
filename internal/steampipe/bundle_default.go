@@ -1,6 +1,6 @@
 //go:build !bundled
 
-package main
+package steampipe
 
 // bundledBinaryPath always returns "" in non-bundled builds (dev). The plugin
 // resolves steampipe via env or PATH instead.

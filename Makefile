@@ -5,7 +5,7 @@ INSTALL_DIR := $(HOME)/.concord/plugins/steampipe/$(VERSION)
 .PHONY: build install clean
 
 build:
-	go build -o $(BIN) .
+	go build -o $(BIN) ./cmd/concord-plugin-steampipe
 
 install: build
 	mkdir -p $(INSTALL_DIR)

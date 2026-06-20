@@ -1,4 +1,6 @@
-package main
+// Package steampipe adapts the Steampipe CLI (single binary, 140+ plugins)
+// to the Concord evidence.Collector protocol.
+package steampipe
 
 import (
 	"bytes"
@@ -6,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -18,7 +21,7 @@ const (
 	defaultTimeout = 90 * time.Second
 )
 
-func (c *collector) Capabilities() plugin.Capabilities {
+func (c *Collector) Capabilities() plugin.Capabilities {
 	embeds := []string{}
 	if v := bundledBinaryVersion(); v != "" {
 		embeds = append(embeds, "steampipe@"+v)
@@ -46,27 +49,41 @@ type Config struct {
 }
 
 // Collector adapts the Steampipe CLI (single binary, 140+ plugins) to evidence.Collector.
-type collector struct {
-	cfg     Config
-	runner  runner
+type Collector struct {
+	cfg    Config
+	runner runner
 }
 
 // runner is the seam tests inject to bypass exec.Command.
 type runner func(ctx context.Context, name string, args ...string) ([]byte, []byte, error)
 
 // New returns a Collector that shells out to the local steampipe binary.
-func newCollector(cfg Config) *collector {
+func New(cfg Config) *Collector {
 	if cfg.Binary == "" {
 		cfg.Binary = defaultBinary
 	}
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = defaultTimeout
 	}
-	return &collector{cfg: cfg, runner: execRunner}
+	return &Collector{cfg: cfg, runner: execRunner}
+}
+
+// ResolveBinary picks the steampipe binary path with the order:
+//  1. CONCORD_STEAMPIPE_BIN env override.
+//  2. Bundled binary (only present in builds tagged `bundled`).
+//  3. "steampipe" — resolved via PATH at exec time.
+func ResolveBinary() string {
+	if v := os.Getenv("CONCORD_STEAMPIPE_BIN"); v != "" {
+		return v
+	}
+	if v := bundledBinaryPath(); v != "" {
+		return v
+	}
+	return "steampipe"
 }
 
 // Probe verifies the binary is on PATH and reachable.
-func (c *collector) Probe(ctx context.Context) (string, error) {
+func (c *Collector) Probe(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	stdout, stderr, err := c.runner(ctx, c.cfg.Binary, "--version")
@@ -84,7 +101,7 @@ func (c *collector) Probe(ctx context.Context) (string, error) {
 //	query     (string, required)  — SQL to execute
 //	workspace (string, optional)  — overrides cfg.Workspace
 //	timeout   (string, optional)  — Go duration; overrides cfg.Timeout
-func (c *collector) Collect(_ context.Context, ref plugin.EvidenceRef) (any, error) {
+func (c *Collector) Collect(_ context.Context, ref plugin.EvidenceRef) (any, error) {
 	query, _ := ref.Params["query"].(string)
 	query = strings.TrimSpace(query)
 	if query == "" {
