@@ -13,47 +13,27 @@ env:
   REGISTRY: ghcr.io
   IMAGE: ghcr.io/concord-dev/concord-plugin-steampipe
 
+# The plugin SDK is consumed as a published module, so this is a clean
+# single-repo checkout that fetches it from the proxy — no sibling checkout,
+# no replace directive.
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: plugin
-
-      - uses: actions/checkout@v4
-        with:
-          repository: concord-dev/concord
-          path: concord
-          ref: main
-
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
+          go-version: '1.25.11'
           cache: true
-          cache-dependency-path: plugin/go.sum
+          cache-dependency-path: go.sum
 
-      - name: Download bundled steampipe binary
-        working-directory: plugin
-        env:
-          STEAMPIPE_VERSION: "0.24.0"
-        run: |
-          set -euo pipefail
-          mkdir -p internal/steampipe/bundled
-          url="https://github.com/turbot/steampipe/releases/download/v${STEAMPIPE_VERSION}/steampipe_linux_amd64.tar.gz"
-          curl -fsSL "$url" -o /tmp/steampipe.tar.gz
-          tar -xzf /tmp/steampipe.tar.gz -C /tmp
-          install -m 0755 /tmp/steampipe internal/steampipe/bundled/steampipe-linux-amd64
-          ls -lh internal/steampipe/bundled/
-
-      - name: Build linux/amd64 (bundled)
-        working-directory: plugin
+      - name: Build linux/amd64
         env:
           GOOS: linux
           GOARCH: amd64
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags="-s -w" -tags bundled -o dist/concord-plugin-steampipe ./cmd/concord-plugin-steampipe
+          go build -trimpath -ldflags="-s -w" -o dist/concord-plugin-steampipe ./cmd/concord-plugin-steampipe
 
       - uses: oras-project/setup-oras@v1
         with:
@@ -68,7 +48,6 @@ jobs:
 
       - name: Push OCI artifact
         id: push
-        working-directory: plugin
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF#refs/tags/}"
@@ -83,10 +62,12 @@ jobs:
             --annotation "org.opencontainers.image.version=${TAG}" \
             dist/concord-plugin-steampipe:application/vnd.concord.plugin.binary.v1
           DIGEST="$(oras resolve "${IMAGE}:${TAG}")"
+          echo "tag=${TAG}"     >> "$GITHUB_OUTPUT"
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
       - name: Cosign sign (keyless)
-        run: cosign sign --yes "${IMAGE}@${{ steps.push.outputs.digest }}"
+        run: |
+          cosign sign --yes "${IMAGE}@${{ steps.push.outputs.digest }}"
 
       - name: Verify signature
         run: |
